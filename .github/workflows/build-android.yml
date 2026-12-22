@@ -6,6 +6,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -18,18 +21,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install NDK, CMake, and Ninja
         run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
           sudo apt-get update && sudo apt-get install -y ninja-build
 
       - name: Fetch ReXGlue v0.10.0 and apply Android patches
         run: |
-          git clone --branch v0.10.0 --depth 1 https://github.com/rexglue/rexglue-sdk "$RUNNER_TEMP/rexglue"
-
+          GH_HOST="github.com"
+          REPO_PATH="rexglue/rexglue-sdk"
+          git clone --branch v0.10.0 --depth 1 "https://${GH_HOST}/${REPO_PATH}" "$RUNNER_TEMP/rexglue"
           if [ -d android/rexglue-patches ]; then
             for p in android/rexglue-patches/*.patch; do
               [ -f "$p" ] && git -C "$RUNNER_TEMP/rexglue" apply "$GITHUB_WORKSPACE/$p"
@@ -39,7 +42,7 @@ jobs:
 
       - name: Build APK
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/28.2.13676358
         run: |
           cd android
           chmod +x gradlew
