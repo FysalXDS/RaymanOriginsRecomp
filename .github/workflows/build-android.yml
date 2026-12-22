@@ -31,14 +31,15 @@ jobs:
           token: ${{ secrets.XEX_TOKEN }}
           path: private-xex
 
-      - name: Extract default.xex
+      - name: Place default.xex
         run: |
           set -euo pipefail
           unzip -o private-xex/default.zip -d private-xex/extracted
           XEX_FILE="$(find private-xex/extracted -type f -iname 'default.xex' | head -n 1)"
           test -n "$XEX_FILE"
-          mkdir -p game
+          mkdir -p game rex/game
           cp "$XEX_FILE" game/default.xex
+          cp "$XEX_FILE" rex/game/default.xex
           sha256sum game/default.xex
 
       - name: Setup JDK 17
@@ -51,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build clang lld python3 unzip curl
+          sudo apt-get install -y cmake ninja-build clang lld python3 unzip curl git
           set +o pipefail
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           set -o pipefail
@@ -61,56 +62,69 @@ jobs:
             "build-tools;35.0.0" \
             "ndk;${NDK_VERSION}"
 
-      - name: Fetch ReXGlue SDK v0.10.0 and apply Android patches
+      - name: Build and install ReXGlue v0.10.0 for Android arm64-v8a
         run: |
           set -euo pipefail
-          REXGLUE_URL="$(printf 'https://%s/%s/%s.git' github.com rexglue rexglue-sdk)"
-          git clone --depth 1 --recurse-submodules --shallow-submodules --branch "${REXGLUE_TAG}" "$REXGLUE_URL" thirdparty/rexglue-sdk
-          git -C thirdparty/rexglue-sdk submodule update --init --recursive --depth 1
-          if [ -d android/rexglue-patches ]; then
-            for p in android/rexglue-patches/*.patch; do
-              [ -f "$p" ] && git -C thirdparty/rexglue-sdk apply "$GITHUB_WORKSPACE/$p"
-            done
+          mkdir -p tools/forks
+                    REXGLUE_URL="$(printf 'https://%s/%s/%s.git' github.com rexglue rexglue-sdk)"
+          git clone --recurse-submodules --shallow-submodules --depth 1 --branch "${REXGLUE_TAG}" "$REXGLUE_URL" tools/forks/rexglue-src
+
+          git -C tools/forks/rexglue-src config user.name "CI"
+          git -C tools/forks/rexglue-src config user.email "ci@localhost"
+          if ls android/rexglue-patches/*.patch >/dev/null 2>&1; then
+            git -C tools/forks/rexglue-src am "$GITHUB_WORKSPACE"/android/rexglue-patches/*.patch
           fi
-
-      - name: Build host ReXGlue CLI and run codegen
-        run: |
-          set -euo pipefail
-          cmake -S thirdparty/rexglue-sdk -B build/rexglue-host -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++
-          cmake --build build/rexglue-host --parallel
-          REXGLUE_BIN="$(find build/rexglue-host -type f -name 'rexglue' -executable | head -n 1)"
-          test -n "$REXGLUE_BIN"
-          echo "REXGLUE_BIN=$GITHUB_WORKSPACE/$REXGLUE_BIN" >> "$GITHUB_ENV"
-          find . -maxdepth 4 \( -name '*.toml' -o -name 'CMakeLists.txt' \) -not -path './thirdparty/*' -not -path './build/*'
-          "$REXGLUE_BIN" codegen recomp/config/rayman.toml || "$REXGLUE_BIN" --help
-
-      - name: Cross-compile librayman.so for arm64-v8a
-        run: |
-          set -euo pipefail
-          NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
-          TOOLCHAIN="$NDK_HOME/build/cmake/android.toolchain.cmake"
-          SRC_DIR="."
-          [ -f rex/CMakeLists.txt ] && SRC_DIR="rex"
-          cmake -S "$SRC_DIR" -B build/android-arm64 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+          NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+          cmake -S tools/forks/rexglue-src -B tools/forks/rexglue-src/out/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release \
-            -DREXGLUE_SDK_DIR="$GITHUB_WORKSPACE/thirdparty/rexglue-sdk"
-          cmake --build build/android-arm64 --target rayman --parallel
+            -DREXGLUE_ENABLE_TRACY=OFF \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/tools/forks/rexglue-src/out/install-android-arm64"
+          cmake --build tools/forks/rexglue-src/out/android-arm64 --parallel
+          cmake --install tools/forks/rexglue-src/out/android-arm64
+
+      - name: Build host ReXGlue codegen and build librayman.so per docs/ANDROID.md
+        run: |
+          set -euo pipefail
+          cmake -S tools/forks/rexglue-src -B build/rexglue-host -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DREXGLUE_ENABLE_TRACY=OFF
+          cmake --build build/rexglue-host --target rexglue --parallel
+          REXGLUE_BIN="$(find build/rexglue-host -type f -name 'rexglue' -executable | head -n 1)"
+          TOML_FILE="$(find recomp -name '*.toml' | head -n 1)"
+          "$REXGLUE_BIN" codegen "$TOML_FILE"
+          export NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+          export ANDROID_NDK_HOME="$NDK"
+          export REXGLUE_ANDROID_PREFIX="$GITHUB_WORKSPACE/tools/forks/rexglue-src/out/install-android-arm64"
+          echo "=== docs/ANDROID.md ==="
+          cat docs/ANDROID.md
+          echo "=== rex/ files ==="
+          ls -la rex/
+          if [ -f rex/build-android.sh ]; then
+            bash rex/build-android.sh
+          else
+            cmake -S rex -B build/android-arm64 -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=arm64-v8a \
+              -DANDROID_PLATFORM=android-29 \
+              -DANDROID_STL=c++_shared \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_PREFIX_PATH="$REXGLUE_ANDROID_PREFIX" \
+              -DREXGLUE_DIR="$REXGLUE_ANDROID_PREFIX/lib/cmake/rexglue"
+            cmake --build build/android-arm64 --parallel
+          fi
 
       - name: Copy librayman.so and libc++_shared.so into jniLibs
         run: |
           set -euo pipefail
-          NDK_HOME="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+          NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
           JNILIBS="android/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$JNILIBS"
-          LIBRAYMAN="$(find build/android-arm64 -type f -name 'librayman.so' | head -n 1)"
-          LIBCXX="$(find "$NDK_HOME/toolchains/llvm/prebuilt" -type f -path '*/aarch64-linux-android/libc++_shared.so' | head -n 1)"
+          LIBRAYMAN="$(find . -type f -name 'librayman.so' | head -n 1)"
+          LIBCXX="$(find "$NDK/toolchains/llvm/prebuilt" -type f -path '*/aarch64-linux-android/libc++_shared.so' | head -n 1)"
           test -n "$LIBRAYMAN"
           test -n "$LIBCXX"
           cp "$LIBRAYMAN" "$JNILIBS/librayman.so"
