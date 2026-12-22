@@ -97,7 +97,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DREXGLUE_ENABLE_TRACY=OFF
           cmake --build build/rexglue-host --target rexglue --parallel
-          REXGLUE_BIN="$(find build/rexglue-host -type f -name 'rexglue' -executable | head -n 1)"
+                    REXGLUE_BIN="$PWD/tools/forks/rexglue-src/out/linux-amd64/rexglue"
+
           TOML_FILE="$(find recomp -name '*.toml' | head -n 1)"
           "$REXGLUE_BIN" codegen "$TOML_FILE"
           export NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
