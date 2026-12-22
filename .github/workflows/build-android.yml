@@ -99,7 +99,7 @@ jobs:
           cmake --build build/rexglue-host --target rexglue --parallel
                     REXGLUE_BIN="$PWD/tools/forks/rexglue-src/out/linux-amd64/rexglue"
 
-          TOML_FILE="$(find recomp -name '*.toml' | head -n 1)"
+          TOML_FILE="$(grep -rl '^\[project\]' rex --include='*.toml' | head -n 1)"
           "$REXGLUE_BIN" codegen "$TOML_FILE"
           export NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
           export ANDROID_NDK_HOME="$NDK"
