@@ -92,6 +92,8 @@ jobs:
           cmake -S tools/forks/rexglue-src -B build/rexglue-host -G Ninja \
             -DCMAKE_C_COMPILER=clang \
             -DCMAKE_CXX_COMPILER=clang++ \
+                      -DCMAKE_C_FLAGS="-march=x86-64-v3" \
+            -DCMAKE_CXX_FLAGS="-march=x86-64-v3" \
             -DCMAKE_BUILD_TYPE=Release \
             -DREXGLUE_ENABLE_TRACY=OFF
           cmake --build build/rexglue-host --target rexglue --parallel
