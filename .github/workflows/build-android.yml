@@ -120,7 +120,9 @@ jobs:
               -DANDROID_STL=c++_shared \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_PREFIX_PATH="$REXGLUE_ANDROID_PREFIX" \
-              -DREXGLUE_DIR="$REXGLUE_ANDROID_PREFIX/lib/cmake/rexglue"
+              -DREXGLUE_DIR="$REXGLUE_ANDROID_PREFIX/lib/cmake/rexglue" \
+              -DREXSDK_DIR="$GITHUB_WORKSPACE/tools/forks/rexglue-src"
+
             cmake --build build/android-arm64 --parallel
           fi
 
