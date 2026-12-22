@@ -100,6 +100,8 @@ jobs:
                     REXGLUE_BIN="$PWD/tools/forks/rexglue-src/out/linux-amd64/rexglue"
 
           TOML_FILE="$(grep -rl '^\[project\]' rex --include='*.toml' | head -n 1)"
+                    mkdir -p private/game
+          cp game/default.xex private/game/default.xex
           "$REXGLUE_BIN" codegen "$TOML_FILE"
           export NDK="$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
           export ANDROID_NDK_HOME="$NDK"
