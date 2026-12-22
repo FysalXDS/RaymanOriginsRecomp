@@ -65,7 +65,8 @@ jobs:
         run: |
           set -euo pipefail
           REXGLUE_URL="$(printf 'https://%s/%s/%s.git' github.com rexglue rexglue-sdk)"
-          git clone --depth 1 --branch "${REXGLUE_TAG}" "$REXGLUE_URL" thirdparty/rexglue-sdk
+          git clone --depth 1 --recurse-submodules --shallow-submodules --branch "${REXGLUE_TAG}" "$REXGLUE_URL" thirdparty/rexglue-sdk
+          git -C thirdparty/rexglue-sdk submodule update --init --recursive --depth 1
           if [ -d android/rexglue-patches ]; then
             for p in android/rexglue-patches/*.patch; do
               [ -f "$p" ] && git -C thirdparty/rexglue-sdk apply "$GITHUB_WORKSPACE/$p"
@@ -83,6 +84,7 @@ jobs:
           REXGLUE_BIN="$(find build/rexglue-host -type f -name 'rexglue' -executable | head -n 1)"
           test -n "$REXGLUE_BIN"
           echo "REXGLUE_BIN=$GITHUB_WORKSPACE/$REXGLUE_BIN" >> "$GITHUB_ENV"
+          find . -maxdepth 4 \( -name '*.toml' -o -name 'CMakeLists.txt' \) -not -path './thirdparty/*' -not -path './build/*'
           "$REXGLUE_BIN" codegen recomp/config/rayman.toml || "$REXGLUE_BIN" --help
 
       - name: Cross-compile librayman.so for arm64-v8a
