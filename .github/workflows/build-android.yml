@@ -123,7 +123,7 @@ jobs:
               -DREXGLUE_DIR="$REXGLUE_ANDROID_PREFIX/lib/cmake/rexglue" \
               -DREXSDK_DIR="$GITHUB_WORKSPACE/tools/forks/rexglue-src"
 
-            cmake --build build/android-arm64 --parallel
+          cmake --build build/android-arm64 --parallel 2
           fi
 
       - name: Copy librayman.so and libc++_shared.so into jniLibs
